@@ -7,15 +7,17 @@
    Purpose:   Two unit-count problems in the last 10 instructional days of September:
               enrolled but never present, and attendance on a day with no primary
               enrollment.
-   Output:    One row per problem: student, school, grade, SPED status, EL, window days
-              enrolled and present, issue
+   Output:    One row per problem: student, school, grade, SPED status, EL, McKinney-Vento,
+              Unaccompanied Youth, Foster Care, window days enrolled and present, issue
    Tables:    Calendar, School, Day, Enrollment, v_AttDayDetail_Exact, Attendance, Lep,
-              Person, Identity
+              Homeless, FosterCare, Person, Identity
    Params:    @endYear (active year), @schoolID (NULL = all), @countMonth, @countDays,
               @elStatus  (change them in the PARAMETERS block below)
    Check:     Present days = window days enrolled minus full-day absences from
               v_AttDayDetail_Exact. Confirm the window matches DDOE's 10 days for each
-              calendar.
+              calendar. McKinney-Vento, Unaccompanied Youth and Foster Care are Y when a
+              record overlaps the count month (MV transport gaps and foster placement
+              changes often explain a student with no days present).
    --------------------------------------------------------------------------------------
    HOW TO USE: copy this whole file and paste it into IC's data extract tool.
    This header is a SQL comment, so it is ignored when the query runs.
@@ -104,6 +106,22 @@ SELECT p.studentNumber AS [Student Number], i.lastName AS [Last Name], i.firstNa
                          WHERE l.personID = pr.personID AND l.programStatus = @elStatus
                            AND (l.exitDate IS NULL OR l.exitDate >= DATEFROMPARTS(@endYear - 1, @countMonth, 1)))
             THEN 'Y' ELSE 'N' END AS [EL],
+       CASE WHEN EXISTS (SELECT 1 FROM Homeless h
+                         WHERE h.personID = pr.personID
+                           AND h.startDate <= EOMONTH(DATEFROMPARTS(@endYear - 1, @countMonth, 1))
+                           AND (h.endDate IS NULL OR h.endDate >= DATEFROMPARTS(@endYear - 1, @countMonth, 1)))
+            THEN 'Y' ELSE 'N' END AS [McKinney-Vento],
+       CASE WHEN EXISTS (SELECT 1 FROM Homeless h
+                         WHERE h.personID = pr.personID
+                           AND h.unaccompaniedYouth IN ('Y', '1')
+                           AND h.startDate <= EOMONTH(DATEFROMPARTS(@endYear - 1, @countMonth, 1))
+                           AND (h.endDate IS NULL OR h.endDate >= DATEFROMPARTS(@endYear - 1, @countMonth, 1)))
+            THEN 'Y' ELSE 'N' END AS [Unaccompanied Youth],
+       CASE WHEN EXISTS (SELECT 1 FROM FosterCare f
+                         WHERE f.personID = pr.personID
+                           AND f.startDate <= EOMONTH(DATEFROMPARTS(@endYear - 1, @countMonth, 1))
+                           AND (f.endDate IS NULL OR f.endDate >= DATEFROMPARTS(@endYear - 1, @countMonth, 1)))
+            THEN 'Y' ELSE 'N' END AS [Foster Care],
        pr.daysEnrolled AS [Days Enrolled in Window],
        pr.daysPresent  AS [Days Present in Window],
        pr.issue AS [Issue]
