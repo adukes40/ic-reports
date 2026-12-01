@@ -1,21 +1,24 @@
 /* ======================================================================================
-   #4  Students missing state ID / Ed-Fi ID
+   #4  State ID / local number validation
    --------------------------------------------------------------------------------------
    Status:    Needs review
    Category:  Delaware DOE
    Type:      Validation · Priority 1 · Run Ongoing
-   Purpose:   Active students with no state ID or Ed-Fi ID, and active staff with no staff
-              state ID.
-   Output:    One row per problem: person type, local number, name, school, grade or role,
-              issue
+   Purpose:   Active students and staff whose state ID (which is their Ed-Fi ID in
+              Delaware) is missing or doesn't match their local number. Students: state
+              ID must equal student number. Staff: staff state ID must equal staff number.
+   Output:    One row per problem: person type, local number, state ID, name, school,
+              grade or role, issue
    Tables:    Calendar, School, Enrollment, EmploymentAssignment, Person, Identity
    Params:    @endYear, @schoolID, @asOf (today)  (change them in the PARAMETERS block
               below)
-   Check:     State-excluded enrollments skip the Ed-Fi ID check, as the prompt asked.
+   Check:     Delaware rule: state ID = Ed-Fi ID = local number. IDs are compared as
+              trimmed text, so a leading-zero difference counts as a mismatch.
    --------------------------------------------------------------------------------------
    HOW TO USE: copy this whole file and paste it into IC's data extract tool.
    This header is a SQL comment, so it is ignored when the query runs.
    ====================================================================================== */
+SET NOCOUNT ON;
 
 -- ===== PARAMETERS ==========================================================
 DECLARE @endYear  int = (SELECT TOP 1 endYear FROM SchoolYear WHERE active = 1);
@@ -24,7 +27,7 @@ DECLARE @asOf     date = CONVERT(date, GETDATE());
 -- ===========================================================================
 
 WITH stu AS (   -- one row per active student (their primary school today)
-    SELECT e.personID, c.schoolID, s.name AS schoolName, c.endYear, e.grade, e.stateExclude,
+    SELECT e.personID, c.schoolID, s.name AS schoolName, c.endYear, e.grade,
            ROW_NUMBER() OVER (PARTITION BY e.personID ORDER BY e.startDate DESC) AS rn
     FROM Enrollment e
     JOIN Calendar c ON c.calendarID = e.calendarID
@@ -45,29 +48,37 @@ staff AS (      -- one row per active staff person (first school by assignment s
       AND (ea.startDate IS NULL OR ea.startDate <= @asOf)
       AND (ea.endDate IS NULL OR ea.endDate >= @asOf)
       AND (@schoolID IS NULL OR ea.schoolID = @schoolID)
+),
+ids AS (        -- trimmed IDs, blanks turned into NULL
+    SELECT 'Student' AS personType, st.personID, st.schoolID, st.schoolName, st.endYear, st.grade,
+           CAST(NULL AS varchar(20)) AS staffRole,
+           NULLIF(LTRIM(RTRIM(p.studentNumber)), '') AS localNum,
+           NULLIF(LTRIM(RTRIM(p.stateID)), '')       AS stateNum,
+           p.currentIdentityID
+    FROM stu st
+    JOIN Person p ON p.personID = st.personID
+    WHERE st.rn = 1
+    UNION ALL
+    SELECT 'Staff', sf.personID, sf.schoolID, sf.schoolName, @endYear, NULL,
+           sf.staffRole,
+           NULLIF(LTRIM(RTRIM(p.staffNumber)), ''),
+           NULLIF(LTRIM(RTRIM(p.staffStateID)), ''),
+           p.currentIdentityID
+    FROM staff sf
+    JOIN Person p ON p.personID = sf.personID
+    WHERE sf.rn = 1
 )
-SELECT 'Student' AS [Person Type], p.studentNumber AS [Local Number], i.lastName AS [Last Name], i.firstName AS [First Name],
-       st.schoolID AS [School ID], st.schoolName AS [School], st.endYear AS [School Year], st.grade AS [Grade], NULL AS [Staff Role],
-       x.issue AS [Issue]
-FROM stu st
-JOIN Person p ON p.personID = st.personID
-JOIN [Identity] i ON i.identityID = p.currentIdentityID
-CROSS APPLY (VALUES
-    (CASE WHEN NULLIF(LTRIM(RTRIM(p.stateID)), '') IS NULL THEN 'Student has no state ID' END),
-    (CASE WHEN st.stateExclude = 0 AND NULLIF(LTRIM(RTRIM(p.edFiID)), '') IS NULL
-          THEN 'Student has no Ed-Fi ID' END)
-) x(issue)
-WHERE st.rn = 1 AND x.issue IS NOT NULL
-
-UNION ALL
-
-SELECT 'Staff', p.staffNumber, i.lastName, i.firstName,
-       sf.schoolID, sf.schoolName, @endYear, NULL, sf.staffRole,
-       'Staff member has no staff state ID'
-FROM staff sf
-JOIN Person p ON p.personID = sf.personID
-JOIN [Identity] i ON i.identityID = p.currentIdentityID
-WHERE sf.rn = 1
-  AND NULLIF(LTRIM(RTRIM(p.staffStateID)), '') IS NULL
-
-ORDER BY [Person Type], [School], [Last Name], [First Name];
+SELECT d.personType AS [Person Type], d.localNum AS [Local Number], d.stateNum AS [State ID],
+       i.lastName AS [Last Name], i.firstName AS [First Name],
+       d.schoolID AS [School ID], d.schoolName AS [School], d.endYear AS [School Year],
+       d.grade AS [Grade], d.staffRole AS [Staff Role],
+       CASE
+           WHEN d.stateNum IS NULL AND d.localNum IS NULL THEN 'No state ID and no local number'
+           WHEN d.stateNum IS NULL THEN 'No state ID (Ed-Fi ID)'
+           WHEN d.localNum IS NULL THEN 'No local number'
+           ELSE 'State ID does not match local number'
+       END AS [Issue]
+FROM ids d
+JOIN [Identity] i ON i.identityID = d.currentIdentityID
+WHERE d.stateNum IS NULL OR d.localNum IS NULL OR d.stateNum <> d.localNum
+ORDER BY [Person Type], [Issue], [School], [Last Name], [First Name];
