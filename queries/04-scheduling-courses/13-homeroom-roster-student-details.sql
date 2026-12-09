@@ -15,7 +15,9 @@
               CampusAttribute, CampusDictionary
    Params:    @endYear, @schoolID, @asOf  (change them in the PARAMETERS block below)
    Check:     Teacher and room come from the student's homeroom section
-              (Section.homeroomSection = 1); students with no homeroom still list, blank.
+              (Section.homeroomSection = 1, or a course named like "homeroom", since
+              the flag is often set on only some homerooms); students with no
+              homeroom still list, blank. Teacher = primary teacher, current first.
               Address = current primary household (HouseholdMember.secondary = 0),
               physical address first. Race = Identity.raceEthnicityFed (federal rollup)
               and Language = Identity.homePrimaryLanguage, both decoded through
@@ -81,22 +83,24 @@ JOIN Person p     ON p.personID   = a.personID
 JOIN [Identity] i ON i.identityID = p.currentIdentityID
 OUTER APPLY (   -- homeroom section, its room and primary teacher on @asOf
     SELECT TOP 1 rm.name AS room, tch.teacher
-    FROM Trial t
-    JOIN Section se  ON se.trialID   = t.trialID AND se.homeroomSection = 1
-    JOIN Roster r    ON r.sectionID  = se.sectionID AND r.personID = a.personID
-    LEFT JOIN Room rm ON rm.roomID   = se.roomID
+    FROM Calendar hc
+    JOIN Trial t     ON t.calendarID  = hc.calendarID AND t.active = 1
+    JOIN Section se  ON se.trialID    = t.trialID
+    JOIN Course hco  ON hco.courseID  = se.courseID
+    JOIN Roster r    ON r.sectionID   = se.sectionID AND r.personID = a.personID
+    LEFT JOIN Room rm ON rm.roomID    = se.roomID
     OUTER APPLY (SELECT TOP 1 CONCAT(ti.lastName, ', ', ti.firstName) AS teacher
                  FROM SectionStaffHistory ssh
                  JOIN Person tp     ON tp.personID   = ssh.personID
                  JOIN [Identity] ti ON ti.identityID = tp.currentIdentityID
                  WHERE ssh.sectionID = se.sectionID AND ssh.staffType = 'P'
-                   AND (ssh.startDate IS NULL OR ssh.startDate <= @asOf)
-                   AND (ssh.endDate IS NULL OR ssh.endDate >= @asOf)
-                 ORDER BY ssh.historyID DESC) tch
-    WHERE t.calendarID = a.calendarID AND t.active = 1
-      AND (r.startDate IS NULL OR r.startDate <= @asOf)
+                 ORDER BY CASE WHEN (ssh.startDate IS NULL OR ssh.startDate <= @asOf)
+                                AND (ssh.endDate IS NULL OR ssh.endDate >= @asOf) THEN 0 ELSE 1 END,
+                          ssh.historyID DESC) tch
+    WHERE hc.schoolID = a.schoolID AND hc.endYear = @endYear
+      AND (se.homeroomSection = 1 OR hco.name LIKE '%homeroom%')
       AND (r.endDate IS NULL OR r.endDate >= @asOf)
-    ORDER BY r.startDate DESC
+    ORDER BY ISNULL(se.homeroomSection, 0) DESC, r.startDate DESC
 ) hr
 OUTER APPLY (   -- current primary household address, physical first
     SELECT TOP 1 adr.number, adr.prefix, adr.street, adr.tag, adr.dir, adr.apt, adr.city, adr.state, adr.zip
