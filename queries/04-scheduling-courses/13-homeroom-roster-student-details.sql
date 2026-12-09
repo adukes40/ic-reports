@@ -53,10 +53,10 @@ sched AS (   -- the student's sections on @asOf, with period times
            CONVERT(varchar(5), pd.startTime, 108) + '-' + CONVERT(varchar(5), pd.endTime, 108) AS times
     FROM act a
     JOIN Trial t             ON t.calendarID   = a.calendarID AND t.active = 1
-    JOIN Roster r            ON r.trialID      = t.trialID AND r.personID = a.personID
-    JOIN Section se          ON se.sectionID   = r.sectionID
+    JOIN Section se          ON se.trialID     = t.trialID
+    JOIN Roster r            ON r.sectionID    = se.sectionID AND r.personID = a.personID
     JOIN Course co           ON co.courseID    = se.courseID
-    JOIN SectionPlacement sp ON sp.sectionID   = se.sectionID AND sp.trialID = t.trialID
+    JOIN SectionPlacement sp ON sp.sectionID   = se.sectionID
     JOIN Term tm             ON tm.termID      = sp.termID
     JOIN Period pd           ON pd.periodID    = sp.periodID
     WHERE a.rn = 1
@@ -81,8 +81,8 @@ JOIN [Identity] i ON i.identityID = p.currentIdentityID
 OUTER APPLY (   -- homeroom section, its room and primary teacher on @asOf
     SELECT TOP 1 rm.name AS room, tch.teacher
     FROM Trial t
-    JOIN Roster r    ON r.trialID    = t.trialID AND r.personID = a.personID
-    JOIN Section se  ON se.sectionID = r.sectionID AND se.homeroomSection = 1
+    JOIN Section se  ON se.trialID   = t.trialID AND se.homeroomSection = 1
+    JOIN Roster r    ON r.sectionID  = se.sectionID AND r.personID = a.personID
     LEFT JOIN Room rm ON rm.roomID   = se.roomID
     OUTER APPLY (SELECT TOP 1 CONCAT(ti.lastName, ', ', ti.firstName) AS teacher
                  FROM SectionStaffHistory ssh
