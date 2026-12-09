@@ -20,8 +20,8 @@
               physical address first. Race = Identity.raceEthnicityFed (federal rollup)
               and Language = Identity.homePrimaryLanguage, both decoded through
               CampusDictionary. IC has no lunch/recess field: times come from the
-              student's sections on @asOf whose course or period name contains "lunch" /
-              "recess"; if none, from periods with that name in the student's period
+              student's sections on @asOf whose course or period name contains "lunch",
+              "lnch" or "reces" (a combined "Lnch/Reces" period fills both); if none, from periods with that name in the student's period
               schedule (which can list every lunch the school has).
    --------------------------------------------------------------------------------------
    HOW TO USE: copy this whole file and paste it into IC's data extract tool.
@@ -123,22 +123,22 @@ OUTER APPLY (SELECT TOP 1 cd.name
 OUTER APPLY (SELECT STRING_AGG(x.times, '; ') WITHIN GROUP (ORDER BY x.times) AS times
              FROM (SELECT DISTINCT s.times FROM sched s
                    WHERE s.personID = a.personID
-                     AND (s.courseName LIKE '%lunch%' OR s.periodName LIKE '%lunch%')) x) lunch
+                     AND (s.courseName LIKE '%lunch%' OR s.periodName LIKE '%lunch%' OR s.periodName LIKE '%lnch%')) x) lunch
 OUTER APPLY (SELECT STRING_AGG(x.times, '; ') WITHIN GROUP (ORDER BY x.times) AS times
              FROM (SELECT DISTINCT s.times FROM sched s
                    WHERE s.personID = a.personID
-                     AND (s.courseName LIKE '%recess%' OR s.periodName LIKE '%recess%')) x) recess
+                     AND (s.courseName LIKE '%reces%' OR s.periodName LIKE '%reces%')) x) recess
 OUTER APPLY (SELECT STRING_AGG(x.times, '; ') WITHIN GROUP (ORDER BY x.times) AS times
              FROM (SELECT DISTINCT pd.name + ' ' + CONVERT(varchar(5), pd.startTime, 108)
                                    + '-' + CONVERT(varchar(5), pd.endTime, 108) AS times
                    FROM PeriodSchedule ps
                    JOIN Period pd ON pd.periodScheduleID = ps.periodScheduleID
-                   WHERE ps.structureID = a.structureID AND pd.name LIKE '%lunch%') x) lunchSched
+                   WHERE ps.structureID = a.structureID AND (pd.name LIKE '%lunch%' OR pd.name LIKE '%lnch%')) x) lunchSched
 OUTER APPLY (SELECT STRING_AGG(x.times, '; ') WITHIN GROUP (ORDER BY x.times) AS times
              FROM (SELECT DISTINCT pd.name + ' ' + CONVERT(varchar(5), pd.startTime, 108)
                                    + '-' + CONVERT(varchar(5), pd.endTime, 108) AS times
                    FROM PeriodSchedule ps
                    JOIN Period pd ON pd.periodScheduleID = ps.periodScheduleID
-                   WHERE ps.structureID = a.structureID AND pd.name LIKE '%recess%') x) recessSched
+                   WHERE ps.structureID = a.structureID AND pd.name LIKE '%reces%') x) recessSched
 WHERE a.rn = 1
 ORDER BY hr.teacher, a.grade, i.lastName, i.firstName;
