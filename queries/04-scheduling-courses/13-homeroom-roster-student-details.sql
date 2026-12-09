@@ -21,8 +21,9 @@
               and Language = Identity.homePrimaryLanguage, both decoded through
               CampusDictionary. IC has no lunch/recess field: times come from the
               student's sections on @asOf whose course or period name contains "lunch",
-              "lnch" or "reces" (a combined "Lnch/Reces" period fills both); if none, from periods with that name in the student's period
-              schedule (which can list every lunch the school has).
+              "lnch" or "reces" (a combined "Lnch/Reces" period fills both); if none,
+              from periods with that name in the student's period schedule (which can
+              list every lunch the school has).
    --------------------------------------------------------------------------------------
    HOW TO USE: copy this whole file and paste it into IC's data extract tool.
    This header is a SQL comment, so it is ignored when the query runs.
