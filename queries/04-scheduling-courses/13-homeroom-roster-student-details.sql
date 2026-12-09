@@ -32,7 +32,7 @@ SET NOCOUNT ON;
 
 -- ===== PARAMETERS ==========================================================
 DECLARE @endYear  int  = (SELECT TOP 1 endYear FROM SchoolYear WHERE active = 1);
-DECLARE @schoolID int  = 12;      -- school to list; NULL = all schools
+DECLARE @schoolID int  = 5;       -- school to list; NULL = all schools
 DECLARE @asOf     date = CONVERT(date, GETDATE());
 -- ===========================================================================
 
